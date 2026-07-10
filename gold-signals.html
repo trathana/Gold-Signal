@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AURELIA — XAU/USD Signal Terminal</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap');
+  :root{
+    --bg:#0A0B0D; --panel:#121419; --panelAlt:#191C22; --hairline:#262A31;
+    --gold:#C9A34A; --goldDim:#8A7331; --buy:#3CAE72; --sell:#D8564F;
+    --text:#E9E7E1; --muted:#868C97; --faint:#4B505A;
+  }
+  html,body{background:var(--bg); color:var(--text); font-family:'Inter',sans-serif; margin:0;}
+  .mono{font-family:'JetBrains Mono',monospace;}
+  .display{font-family:'Space Grotesk',sans-serif;}
+  .card-hover{transition:transform .15s ease;}
+  .card-hover:hover{transform:translateY(-2px);}
+</style>
+</head>
+<body>
+<div class="min-h-screen w-full">
+
+  <!-- Top marquee -->
+  <div class="w-full py-1.5 overflow-hidden border-b" style="border-color:var(--hairline); background:var(--panel);">
+    <div class="flex items-center gap-8 px-4 text-[11px] whitespace-nowrap mono overflow-x-auto" style="color:var(--muted);">
+      <span id="feedStatusLabel">● CONNECTING…</span>
+      <span id="tickerPrice">XAU/USD 0.00</span>
+      <span id="tickerDelta">▲ 0.00</span>
+      <span>SIGNALS ARE SIMULATED, NOT REAL PREDICTIONS</span>
+      <span>NOT FINANCIAL ADVICE</span>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="flex items-center justify-between px-5 md:px-8 py-4 border-b" style="border-color:var(--hairline);">
+    <div class="flex items-center gap-2">
+      <div class="w-7 h-7 rounded flex items-center justify-center" style="background:var(--gold);">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0A0B0D" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      </div>
+      <span class="text-lg tracking-tight display" style="font-weight:600;">AURELIA</span>
+      <span class="text-[10px] px-1.5 py-0.5 rounded ml-1" style="color:var(--gold); border:1px solid var(--goldDim);">XAU ONLY</span>
+    </div>
+    <nav class="hidden md:flex items-center gap-6 text-sm" style="color:var(--muted);">
+      <span class="cursor-pointer" style="color:var(--text);">Signals</span>
+      <span class="cursor-pointer">Structure Timeline</span>
+      <span class="cursor-pointer">Methodology</span>
+      <span class="cursor-pointer">Risk Disclosure</span>
+    </nav>
+    <button class="text-xs px-3 py-1.5 rounded font-medium" style="background:var(--gold); color:var(--bg);">Live Feed</button>
+  </header>
+
+  <!-- Hero: price + chart -->
+  <section class="px-5 md:px-8 py-6 grid grid-cols-1 md:grid-cols-5 gap-5">
+    <div class="md:col-span-2 rounded-lg p-5 flex flex-col justify-between" style="background:var(--panel); border:1px solid var(--hairline);">
+      <div>
+        <div class="text-xs mb-1" style="color:var(--muted);">GOLD SPOT · XAU/USD</div>
+        <div id="heroPrice" class="text-4xl mono" style="font-weight:600;">0.00</div>
+        <div id="heroDelta" class="flex items-center gap-2 mt-1 text-sm mono"></div>
+      </div>
+      <div class="flex items-start gap-2 mt-5 text-xs p-3 rounded" style="background:var(--panelAlt); color:var(--muted); border:1px solid var(--hairline);">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mt-0.5 shrink-0"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        <span>
+          Price is pulled live from a public spot-gold feed<span id="lastUpdatedLabel"></span> —
+          it's a real market reference, but not your broker's MT5 quote. MT5 prices differ slightly by broker, spread, and
+          feed latency. Signals, confidence scores, and structure tags below are still a simulated demo, not a real
+          predictive model — this is not financial advice.
+        </span>
+      </div>
+    </div>
+
+    <div class="md:col-span-3 rounded-lg p-4" style="background:var(--panel); border:1px solid var(--hairline);">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs" style="color:var(--muted);">PRICE ACTION — CANDLESTICK</span>
+        <span class="text-[10px] px-1.5 py-0.5 rounded" style="color:var(--gold); border:1px solid var(--goldDim);">ORDER BLOCK ZONE HIGHLIGHTED</span>
+      </div>
+      <svg id="chartSvg" viewBox="0 0 600 200" width="100%" height="200" preserveAspectRatio="none"></svg>
+    </div>
+  </section>
+
+  <!-- Market Structure Timeline -->
+  <section class="px-5 md:px-8 pb-2">
+    <div class="rounded-lg p-4 overflow-x-auto" style="background:var(--panel); border:1px solid var(--hairline);">
+      <div class="flex items-center gap-2 mb-3 text-xs" style="color:var(--muted);">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        MARKET STRUCTURE TIMELINE
+      </div>
+      <div id="timeline" class="flex items-center gap-3 min-w-max"></div>
+    </div>
+  </section>
+
+  <!-- Signal feed -->
+  <section class="px-5 md:px-8 py-6">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="text-sm tracking-wide" style="color:var(--muted);">LIVE SIGNAL FEED — GOLD (ICT / SMC)</h2>
+      <span id="signalCount" class="text-[11px]" style="color:var(--faint);"></span>
+    </div>
+    <div id="signalColumns" class="grid grid-cols-1 md:grid-cols-3 gap-5"></div>
+  </section>
+
+  <!-- Methodology -->
+  <section class="px-5 md:px-8 py-6 border-t" style="border-color:var(--hairline);">
+    <h2 class="text-sm tracking-wide mb-3" style="color:var(--muted);">METHODOLOGY</h2>
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 text-sm" id="methodologyGrid"></div>
+  </section>
+
+  <!-- Disclaimer footer -->
+  <footer class="px-5 md:px-8 py-6 border-t text-xs leading-relaxed" style="border-color:var(--hairline); color:var(--faint);">
+    <p class="max-w-3xl">
+      Aurelia is a demonstration interface. The headline price is pulled from a public spot-gold feed when reachable, so it
+      tracks the real market — but it is a general spot reference, not a tick-for-tick match to any specific broker's MT5
+      quote, which will differ by spread and feed source. Signals, confidence scores, and structure events (BOS, CHoCH,
+      FVG, order blocks, sweeps) are still generated by a local simulation, not a trained predictive model, and no accuracy
+      is implied or guaranteed. Trading gold and other leveraged instruments carries a high risk of loss and is not
+      suitable for everyone. Nothing on this page is financial, investment, or trading advice — do your own research and
+      consult a licensed advisor before making trading decisions.
+    </p>
+  </footer>
+</div>
+
+<script>
+const COLORS = {
+  bg: "#0A0B0D", panel: "#121419", panelAlt: "#191C22", hairline: "#262A31",
+  gold: "#C9A34A", goldDim: "#8A7331", buy: "#3CAE72", sell: "#D8564F",
+  text: "#E9E7E1", muted: "#868C97", faint: "#4B505A",
+};
+
+const STRUCTURE_EVENTS = [
+  { tag: "BOS", label: "Break of Structure", dir: "up" },
+  { tag: "CHoCH", label: "Change of Character", dir: "down" },
+  { tag: "SWEEP", label: "Liquidity Sweep", dir: "up" },
+  { tag: "FVG", label: "Fair Value Gap fill", dir: "down" },
+  { tag: "OB", label: "Order Block reaction", dir: "up" },
+];
+
+const TIMEFRAMES = ["Scalp · 5m", "Intraday · 1H", "Swing · 4H"];
+
+const METHODOLOGY = [
+  ["Order Blocks", "The last opposing candle before a strong impulsive move — treated as a zone where institutional orders may sit."],
+  ["Fair Value Gaps", "An imbalance left between candles during a fast move, often revisited before price continues."],
+  ["BOS / CHoCH", "Break of Structure confirms trend continuation; Change of Character flags an early possible reversal."],
+  ["Liquidity Sweeps", "A wick through a prior high/low that hunts stop orders before reversing back into range."],
+];
+
+function rand(min, max) { return Math.random() * (max - min) + min; }
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function fmt(n) { return n.toFixed(2); }
+
+function genCandleSeries(start, n) {
+  const arr = [];
+  let p = start;
+  const now = Date.now();
+  for (let i = 0; i < n; i++) {
+    const o = p;
+    let hi = o, lo = o;
+    const steps = 4;
+    for (let s = 0; s < steps; s++) {
+      p += rand(-1.1, 1.1);
+      p += (start - p) * 0.015;
+      hi = Math.max(hi, p);
+      lo = Math.min(lo, p);
+    }
+    const c = p;
+    arr.push({
+      i, t: now - (n - i) * CANDLE_INTERVAL_MS,
+      o: Number(o.toFixed(2)), h: Number(hi.toFixed(2)),
+      l: Number(lo.toFixed(2)), c: Number(c.toFixed(2)),
+    });
+  }
+  return arr;
+}
+
+function makeSignal(id, basePrice) {
+  const side = Math.random() > 0.5 ? "BUY" : "SELL";
+  const timeframe = TIMEFRAMES[Math.floor(rand(0, TIMEFRAMES.length))];
+  const entry = basePrice + rand(-3, 3);
+  const spread = rand(6, 18);
+  const target = side === "BUY" ? entry + spread : entry - spread;
+  const stopSpread = rand(4, 9);
+  const stop = side === "BUY" ? entry - stopSpread : entry + stopSpread;
+
+  const confluences = [];
+  if (Math.random() > 0.35) confluences.push(side === "BUY" ? "Bullish OB" : "Bearish OB");
+  if (Math.random() > 0.4) confluences.push("FVG fill");
+  if (Math.random() > 0.5) confluences.push("Liquidity sweep");
+  if (Math.random() > 0.55) confluences.push(side === "BUY" ? "Bullish BOS" : "Bearish CHoCH");
+  if (confluences.length === 0) confluences.push(side === "BUY" ? "Bullish OB" : "Bearish OB");
+
+  const confidence = clamp(Math.round(48 + confluences.length * 11 + rand(-6, 8)), 42, 96);
+
+  return {
+    id, side, timeframe,
+    entry: Number(entry.toFixed(2)),
+    target: Number(target.toFixed(2)),
+    stop: Number(stop.toFixed(2)),
+    confidence, confluences,
+    status: "Active",
+    expiresInMin: Math.floor(rand(25, 240)),
+    createdAt: Date.now(),
+  };
+}
+
+function refreshSignalStatuses() {
+  const now = Date.now();
+  signals = signals.filter(s => now - s.createdAt <= s.expiresInMin * 60000);
+}
+
+// icon helpers (small inline SVGs)
+function icoTrendUp(color) { return `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="14 7 21 7 21 14"/></svg>`; }
+function icoTrendDown(color) { return `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 7 9 13 13 9 21 17"/><polyline points="14 17 21 17 21 10"/></svg>`; }
+function icoTarget(color) { return `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>`; }
+function icoShield(color) { return `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><line x1="12" y1="8" x2="12" y2="13"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`; }
+function icoClock(color) { return `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 16 14"/></svg>`; }
+function icoChevron(color) { return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>`; }
+
+function confidenceBar(value) {
+  const color = value >= 75 ? COLORS.buy : value >= 55 ? COLORS.gold : COLORS.sell;
+  return `
+    <div class="flex items-center gap-2">
+      <div class="h-1.5 w-20 rounded-full overflow-hidden" style="background:${COLORS.hairline};">
+        <div class="h-full rounded-full" style="width:${value}%; background:${color};"></div>
+      </div>
+      <span class="text-xs font-medium mono" style="color:${color};">${value}%</span>
+    </div>`;
+}
+
+function signalCard(s) {
+  const isBuy = s.side === "BUY";
+  const accent = isBuy ? COLORS.buy : COLORS.sell;
+  const chips = s.confluences.map(c => `<span class="text-[10.5px] px-1.5 py-0.5 rounded" style="background:${COLORS.panelAlt}; color:${COLORS.muted}; border:1px solid ${COLORS.hairline};">${c}</span>`).join("");
+  return `
+  <div class="rounded-lg p-4 flex flex-col gap-3 card-hover" style="background:${COLORS.panel}; border:1px solid ${COLORS.hairline}; border-left:3px solid ${accent};">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="px-2 py-0.5 rounded text-xs font-semibold tracking-wide flex items-center gap-1" style="background:${isBuy ? "rgba(60,174,114,0.12)" : "rgba(216,86,79,0.12)"}; color:${accent};">
+          ${isBuy ? icoTrendUp(accent) : icoTrendDown(accent)} ${s.side}
+        </span>
+        <span class="text-xs" style="color:${COLORS.muted};">${s.timeframe}</span>
+      </div>
+      <span class="text-[11px] mono" style="color:${COLORS.faint};">XAU/USD</span>
+    </div>
+
+    <div class="grid grid-cols-3 gap-2 text-sm mono">
+      <div>
+        <div class="text-[11px] mb-0.5" style="color:${COLORS.muted};">Entry</div>
+        <div style="color:${COLORS.text};">${fmt(s.entry)}</div>
+      </div>
+      <div>
+        <div class="text-[11px] mb-0.5 flex items-center gap-1" style="color:${COLORS.muted};">${icoTarget(COLORS.muted)} Target</div>
+        <div style="color:${COLORS.buy};">${fmt(s.target)}</div>
+      </div>
+      <div>
+        <div class="text-[11px] mb-0.5 flex items-center gap-1" style="color:${COLORS.muted};">${icoShield(COLORS.muted)} Stop</div>
+        <div style="color:${COLORS.sell};">${fmt(s.stop)}</div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap gap-1.5">${chips}</div>
+
+    <div class="flex items-center justify-between pt-1" style="border-top:1px solid ${COLORS.hairline};">
+      ${confidenceBar(s.confidence)}
+      <div class="flex items-center gap-1 text-[11px]" style="color:${s.status === "Active" ? COLORS.gold : COLORS.faint};">
+        ${icoClock(s.status === "Active" ? COLORS.gold : COLORS.faint)} ${s.status === "Active" ? `expires ~${s.expiresInMin}m` : s.status}
+      </div>
+    </div>
+  </div>`;
+}
+
+// ---------------- state ----------------
+const CANDLE_INTERVAL_MS = 8000;
+const MAX_CANDLES = 60;
+let candles = genCandleSeries(2418.4, MAX_CANDLES);
+let signals = [makeSignal(1, 2418.4), makeSignal(2, 2418.4), makeSignal(3, 2418.4)];
+let events = Array.from({ length: 6 }).map((_, i) => ({ ...STRUCTURE_EVENTS[i % STRUCTURE_EVENTS.length], id: i }));
+let feedStatus = "connecting"; // connecting | live | offline
+let lastUpdated = null;
+let nextId = 4;
+let nextEventId = 6;
+let anchor = 2418.4;
+let visibleCounts = Object.fromEntries(TIMEFRAMES.map(tf => [tf, 6]));
+
+const LIVE_ENDPOINT = "https://api.gold-api.com/price/XAU";
+
+// push a new price tick into the current (or a new) candle
+function pushTick(price) {
+  const now = Date.now();
+  const last = candles[candles.length - 1];
+  if (now - last.t >= CANDLE_INTERVAL_MS) {
+    candles = [...candles.slice(candles.length - MAX_CANDLES + 1), {
+      i: last.i + 1, t: now, o: last.c, h: price, l: price, c: price,
+    }];
+    // keep open as min/max sane if first tick is the extreme
+    const nc = candles[candles.length - 1];
+    nc.h = Math.max(nc.o, price);
+    nc.l = Math.min(nc.o, price);
+  } else {
+    last.h = Math.max(last.h, price);
+    last.l = Math.min(last.l, price);
+    last.c = Number(price.toFixed(2));
+  }
+}
+
+function renderMethodology() {
+  document.getElementById("methodologyGrid").innerHTML = METHODOLOGY.map(([title, body]) => `
+    <div class="rounded-lg p-4" style="background:${COLORS.panel}; border:1px solid ${COLORS.hairline};">
+      <div class="text-sm mb-1.5 display" style="color:${COLORS.gold};">${title}</div>
+      <div class="text-xs leading-relaxed" style="color:${COLORS.muted};">${body}</div>
+    </div>`).join("");
+}
+
+function renderChart(price) {
+  const svg = document.getElementById("chartSvg");
+  const W = 600, H = 200;
+  const n = candles.length;
+  const vals = candles.flatMap(d => [d.h, d.l]);
+  const min = Math.min(...vals), max = Math.max(...vals);
+  const pad = 2.5;
+  const lo = min - pad, hi = max + pad;
+  const range = (hi - lo) || 1;
+  const slot = W / n;
+  const bodyW = Math.max(2, slot * 0.55);
+  const x = i => i * slot + slot / 2;
+  const y = p => H - ((p - lo) / range) * H;
+
+  // order block zone computed once per price bucket
+  const bucket = Math.floor(price);
+  if (window.__obBucket !== bucket) {
+    window.__obBucket = bucket;
+    const lo2 = price - rand(4, 7);
+    window.__obZone = [lo2, lo2 + rand(3, 5)];
+  }
+  const obZone = window.__obZone || [price - 5, price - 2];
+
+  const candleSvg = candles.map((d, i) => {
+    const up = d.c >= d.o;
+    const color = up ? COLORS.buy : COLORS.sell;
+    const bodyTop = y(Math.max(d.o, d.c));
+    const bodyBot = y(Math.min(d.o, d.c));
+    const bodyH = Math.max(1, bodyBot - bodyTop);
+    return `
+      <line x1="${x(i)}" y1="${y(d.h)}" x2="${x(i)}" y2="${y(d.l)}" stroke="${color}" stroke-width="1" />
+      <rect x="${x(i) - bodyW / 2}" y="${bodyTop}" width="${bodyW}" height="${bodyH}" fill="${color}" />
+    `;
+  }).join("");
+
+  svg.innerHTML = `
+    <rect x="0" y="${y(obZone[1])}" width="${W}" height="${Math.max(1, y(obZone[0]) - y(obZone[1]))}" fill="${COLORS.gold}" fill-opacity="0.08" stroke="${COLORS.goldDim}" stroke-dasharray="3 3" />
+    ${candleSvg}
+  `;
+}
+
+function renderTimeline() {
+  document.getElementById("timeline").innerHTML = events.map((ev, idx) => `
+    <div class="flex items-center gap-3">
+      <div class="flex flex-col items-center gap-1">
+        <div class="w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-semibold" style="background:${ev.dir === "up" ? "rgba(60,174,114,0.12)" : "rgba(216,86,79,0.12)"}; color:${ev.dir === "up" ? COLORS.buy : COLORS.sell}; border:1px solid ${ev.dir === "up" ? COLORS.buy : COLORS.sell};">
+          ${ev.tag}
+        </div>
+        <span class="text-[10px] whitespace-nowrap" style="color:${COLORS.faint};">${ev.label}</span>
+      </div>
+      ${idx < events.length - 1 ? icoChevron(COLORS.faint) : ""}
+    </div>
+  `).join("");
+}
+
+function renderSignals() {
+  const cols = document.getElementById("signalColumns");
+  const allReversed = signals.slice().reverse(); // newest first
+
+  cols.innerHTML = TIMEFRAMES.map(tf => {
+    const group = allReversed.filter(s => s.timeframe === tf);
+    const visible = group.slice(0, visibleCounts[tf]);
+    const activeCount = group.filter(s => s.status === "Active").length;
+    const remaining = group.length - visible.length;
+
+    return `
+      <div class="flex flex-col gap-3">
+        <div class="flex items-center justify-between px-0.5">
+          <span class="text-xs font-semibold tracking-wide" style="color:${COLORS.gold};">${tf}</span>
+          <span class="text-[11px]" style="color:${COLORS.faint};">${activeCount} active · ${group.length} total</span>
+        </div>
+        <div class="flex flex-col gap-3">${visible.map(signalCard).join("") || `<div class="text-xs p-4 rounded" style="color:${COLORS.faint}; background:${COLORS.panel}; border:1px solid ${COLORS.hairline};">No signals yet</div>`}</div>
+        ${remaining > 0 ? `<button class="loadMoreBtn text-xs px-3 py-1.5 rounded" data-tf="${tf}" style="background:${COLORS.panel}; border:1px solid ${COLORS.hairline}; color:${COLORS.muted};">Show older (${remaining} more)</button>` : ""}
+      </div>`;
+  }).join("");
+
+  const activeTotal = signals.filter(s => s.status === "Active").length;
+  document.getElementById("signalCount").textContent = `${activeTotal} active · ${signals.length} total`;
+}
+
+document.getElementById("signalColumns").addEventListener("click", (e) => {
+  const btn = e.target.closest(".loadMoreBtn");
+  if (!btn) return;
+  const tf = btn.dataset.tf;
+  visibleCounts[tf] += 12;
+  renderSignals();
+});
+
+function renderPriceHeader() {
+  const price = candles[candles.length - 1].c;
+  const prevPrice = candles[candles.length - 2]?.c ?? price;
+  const delta = price - prevPrice;
+  const dayOpen = candles[0].o;
+  const dayDelta = price - dayOpen;
+  const dayPct = (dayDelta / dayOpen) * 100;
+
+  const statusColor = feedStatus === "live" ? COLORS.buy : feedStatus === "offline" ? COLORS.sell : COLORS.gold;
+  const statusText = feedStatus === "live" ? "LIVE SPOT FEED" : feedStatus === "offline" ? "FEED OFFLINE — SIMULATED" : "CONNECTING…";
+  document.getElementById("feedStatusLabel").innerHTML = `<span style="color:${statusColor};">● ${statusText}</span>`;
+  document.getElementById("tickerPrice").textContent = `XAU/USD ${fmt(price)}`;
+  document.getElementById("tickerDelta").innerHTML = `<span style="color:${delta >= 0 ? COLORS.buy : COLORS.sell};">${delta >= 0 ? "▲" : "▼"} ${fmt(Math.abs(delta))}</span>`;
+
+  document.getElementById("heroPrice").textContent = fmt(price);
+  document.getElementById("heroDelta").innerHTML = `
+    <span style="color:${dayDelta >= 0 ? COLORS.buy : COLORS.sell};">${dayDelta >= 0 ? icoTrendUp(dayDelta >= 0 ? COLORS.buy : COLORS.sell) : icoTrendDown(COLORS.sell)}</span>
+    <span style="color:${dayDelta >= 0 ? COLORS.buy : COLORS.sell};">${fmt(Math.abs(dayDelta))} (${dayPct.toFixed(2)}%) today</span>
+  `;
+  document.getElementById("lastUpdatedLabel").textContent = lastUpdated ? ` (updated ${lastUpdated.toLocaleTimeString()})` : "";
+
+  renderChart(price);
+}
+
+// ---------------- live polling ----------------
+async function poll() {
+  try {
+    const res = await fetch(LIVE_ENDPOINT, { cache: "no-store" });
+    if (!res.ok) throw new Error("bad response");
+    const data = await res.json();
+    const p = Number(data.price);
+    if (Number.isFinite(p)) {
+      anchor = p;
+      feedStatus = "live";
+      lastUpdated = new Date();
+      pushTick(p);
+      renderPriceHeader();
+    }
+  } catch (e) {
+    feedStatus = (feedStatus === "live") ? "live" : "offline";
+    renderPriceHeader();
+  }
+}
+poll();
+setInterval(poll, 15000);
+
+// fine jitter between polls
+setInterval(() => {
+  const last = candles[candles.length - 1].c;
+  let np = last + rand(-0.35, 0.35);
+  np += (anchor - np) * 0.2;
+  pushTick(Number(np.toFixed(2)));
+  renderPriceHeader();
+}, 1800);
+
+// new signal + structure event
+setInterval(() => {
+  const price = candles[candles.length - 1].c;
+  refreshSignalStatuses();
+  signals = [...signals, makeSignal(nextId++, price)];
+  renderSignals();
+
+  const ev = STRUCTURE_EVENTS[Math.floor(rand(0, STRUCTURE_EVENTS.length))];
+  const trimmedEv = events.length >= 8 ? events.slice(1) : events;
+  events = [...trimmedEv, { ...ev, id: nextEventId++ }];
+  renderTimeline();
+}, 9000);
+
+// initial paint
+renderMethodology();
+renderPriceHeader();
+renderTimeline();
+renderSignals();
+</script>
+</body>
+</html>
